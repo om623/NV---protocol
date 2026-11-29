@@ -39,20 +39,18 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     }), { status: 200 });
   }
 
-  if (url.pathname === '/api/brapi-quote') {
-    const symbols = (url.searchParams.get('symbols') ?? '').split(',').filter(Boolean);
+  if (url.hostname === 'brapi.dev' && url.pathname.startsWith('/api/quote/')) {
+    const symbols = decodeURIComponent(
+      url.pathname.slice('/api/quote/'.length),
+    ).split(',').filter(Boolean);
     requestedBrapi.push(...symbols);
 
     return new Response(JSON.stringify({
       results: symbols.map(symbol => ({
-        requestedSymbol: symbol,
-        data: {
-          symbol,
-          regularMarketPrice: 123.45,
-          regularMarketChangePercent: 1.25,
-          currency: 'BRL',
-          regularMarketTime: new Date().toISOString(),
-        },
+        symbol,
+        regularMarketPrice: 123.45,
+        regularMarketChangePercent: 1.25,
+        currency: 'BRL',
       })),
     }), { status: 200 });
   }
@@ -62,7 +60,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 
 try {
   const definitions = getLocaleTickerList('pt-BR').tickers;
-  const brapiDefinitions = definitions.filter(item => item.source === 'brapi');
+  const brapiDefinitions = definitions.filter(
+    item => item.source === 'brapi' || /\.SA$/i.test(item.apiSymbol),
+  );
   const quotes = await fetchEquityQuotes('pt-BR');
 
   assert.equal(quotes.length, definitions.length, 'all registered B3 assets remain present');
