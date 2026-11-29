@@ -221,7 +221,7 @@ async function fetchYFIndex(def: IndexDef): Promise<IndexQuote | null> {
       currency: meta.currency ?? def.currency,
       exchange: meta.exchangeName,
       dataTimestamp: (meta.regularMarketTime ?? 0) * 1000 || Date.now(),
-      isLive: true,
+      isLive: typeof meta.regularMarketTime === 'number' && Date.now() - meta.regularMarketTime * 1000 < 72 * 60 * 60 * 1000,
       spark,
     };
   } catch {
@@ -285,18 +285,24 @@ export async function fetchAllIndices(): Promise<Map<string, IndexQuote>> {
     INDEX_DEFINITIONS.map(def => B3_DAILY_SYMBOLS.has(def.symbol) ? fetchB3DailyIndex(def) : fetchYFIndex(def)),
   );
 
-  const quotes = new Map<string, IndexQuote>();
+  // Preserve last-known values across partial provider outages, but explicitly
+  // downgrade them to stale until a source confirms a fresh market timestamp.
+  const quotes = new Map<string, IndexQuote>(
+    [..._state.quotes].map(([symbol, quote]) => [symbol, { ...quote, isLive: false }]),
+  );
+  let freshCount = 0;
   for (const result of results) {
     if (result.status === 'fulfilled' && result.value) {
       quotes.set(result.value.symbol, result.value);
+      if (result.value.isLive) freshCount++;
     }
   }
 
   const fetchedAt = Date.now();
   lastFetchAt = fetchedAt;
 
-  if (quotes.size === 0) {
-    setState({ status: 'error', error: 'No index data available', fetchedAt });
+  if (freshCount === 0) {
+    setState({ quotes, status: 'error', error: 'No fresh index data available', fetchedAt });
   } else {
     setState({ quotes, status: 'loaded', fetchedAt, error: null });
   }
