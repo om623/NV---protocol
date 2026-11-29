@@ -110,7 +110,7 @@ async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
         prevClose: null,
         exchange: `GoldPrice.dev · spot · ${payload.delayed_minutes ?? 15}m delay`,
         dataTimestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
-        isLive: !row.is_stale,
+        isLive: !row.is_stale && Number.isFinite(timestamp) && Date.now() - timestamp < 2 * 60 * 60 * 1000,
         delayedMinutes: payload.delayed_minutes ?? 15,
         spark: [],
       });
@@ -184,7 +184,7 @@ async function fetchYFQuote(
       volume: meta.regularMarketVolume,
       exchange: meta.exchangeName,
       dataTimestamp: (meta.regularMarketTime ?? 0) * 1000 || Date.now(),
-      isLive: true,
+      isLive: typeof meta.regularMarketTime === 'number' && Date.now() - meta.regularMarketTime * 1000 < 72 * 60 * 60 * 1000,
       spark,
     };
   } catch {
