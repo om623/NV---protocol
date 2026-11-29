@@ -164,7 +164,7 @@ async function proxyYahoo(url: URL): Promise<Response> {
         return new Response(upstream.body, { status: upstream.status, headers });
       }
       lastStatus = upstream.status;
-      if (upstream.status !== 429 && upstream.status < 500) break;
+      if (upstream.status < 500 && ![401, 403, 429].includes(upstream.status)) break;
     } catch {
       lastStatus = 502;
     }
