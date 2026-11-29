@@ -1,13 +1,13 @@
 // ─── NV Protocol — Equities / ETFs / REITs / FIIs Ticker Data ────────────────
 //
 // Data sources (real, no fabrication):
-//   • Yahoo Finance via Vite dev-proxy /yf-proxy → query1.finance.yahoo.com
-//       for all equities including B3 (suffix .SA) — no key, no Supabase required
-//   • brapi.dev kept as fallback type in the EquityDef type but not used for
-//       routing: brapi now requires token for most symbols (ETFs, FIIs, most stocks).
-//       All tickers are routed through Yahoo with their exchange suffix.
-//   • If Yahoo returns no result for a ticker, EquityQuote.isLive = false.
-//     The tape shows the symbol + "—" change — no fabricated numbers.
+//   • Yahoo Finance via the Cloudflare Worker /yf-proxy (query1 + query2) is primary
+//     for all nine locale markets.
+//   • brapi.dev is the independent B3 fallback, called server-side through
+//     /api/brapi-quote so credentials never enter the browser bundle.
+//   • Optional licensed fallbacks (Twelve Data, Finnhub, Alpha Vantage) are
+//     server-side only and disabled until a display licence is explicitly confirmed.
+//   • If no source returns a quote, no numeric value is fabricated.
 //
 // Confirmed unavailable: FAB.AD, EMAAR.DU, DIB.DU (ADX/DFM — replaced by Saudi .SR).
 //
