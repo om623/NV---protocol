@@ -1,0 +1,194 @@
+import b3IndexProxy from "../../../api/b3-index-proxy.ts";
+import b3OfficialIndex from "../../../api/b3-official-index.ts";
+import fedBrief from "../../../api/fed-brief.ts";
+import radarNews from "../../../api/radar-news.ts";
+import radarSec from "../../../api/radar-sec.ts";
+import techTrends from "../api/tech-trends.ts";
+import nvAgentChat from "../api/nv-agent-chat.ts";
+import nvAgentUnderstand from "../api/nv-agent-understand.ts";
+import nvAgentLocalize from "../api/nv-agent-localize.ts";
+
+type QueryValue = string | string[];
+type LegacyRequest = {
+  method?: string;
+  url?: string;
+  query: Record<string, QueryValue>;
+  body?: unknown;
+  headers: Record<string, string | string[] | undefined>;
+};
+type LegacyResponse = {
+  statusCode: number;
+  status(code: number): LegacyResponse;
+  setHeader(name: string, value: string | number | readonly string[]): void;
+  json(body: unknown): void;
+  send(body: unknown): void;
+  end(body?: unknown): void;
+};
+type LegacyHandler = (req: LegacyRequest, res: LegacyResponse) => void | Promise<void>;
+
+interface Env {
+  ASSETS: { fetch(request: Request): Promise<Response> };
+  SEC_USER_AGENT?: string;
+}
+
+const postHandlers: Record<string, LegacyHandler> = {
+  "/api/nv-agent-chat": nvAgentChat as unknown as LegacyHandler,
+  "/api/nv-agent-understand": nvAgentUnderstand as unknown as LegacyHandler,
+  "/api/nv-agent-localize": nvAgentLocalize as unknown as LegacyHandler,
+};
+
+const handlers: Record<string, LegacyHandler> = {
+  "/api/b3-index-proxy": b3IndexProxy as unknown as LegacyHandler,
+  "/api/b3-official-index": b3OfficialIndex as unknown as LegacyHandler,
+  "/api/fed-brief": fedBrief as unknown as LegacyHandler,
+  "/api/radar-news": radarNews as unknown as LegacyHandler,
+  "/api/radar-sec": radarSec as unknown as LegacyHandler,
+  "/api/tech-trends": techTrends as unknown as LegacyHandler,
+};
+
+function toQuery(searchParams: URLSearchParams): Record<string, QueryValue> {
+  const query: Record<string, QueryValue> = {};
+  for (const [key, value] of searchParams) {
+    const previous = query[key];
+    query[key] = previous === undefined
+      ? value
+      : Array.isArray(previous) ? [...previous, value] : [previous, value];
+  }
+  return query;
+}
+
+function rewriteLegacyPaths(url: URL): URL {
+  const rewritten = new URL(url);
+  const officialB3 = url.pathname.match(/^\/b3-official-index\/([^/]+)\/?$/);
+  const dailyB3 = url.pathname.match(/^\/b3-index-proxy\/indices\/([^/]+)\/precos\/?$/);
+  if (officialB3) {
+    rewritten.pathname = "/api/b3-official-index";
+    rewritten.searchParams.set("symbol", decodeURIComponent(officialB3[1]));
+  } else if (dailyB3) {
+    rewritten.pathname = "/api/b3-index-proxy";
+    rewritten.searchParams.set("symbol", decodeURIComponent(dailyB3[1]));
+  }
+  return rewritten;
+}
+
+async function runLegacyHandler(
+  request: Request,
+  url: URL,
+  handler: LegacyHandler,
+  allowedMethod: "GET" | "POST" = "GET",
+): Promise<Response> {
+  if (request.method !== allowedMethod) {
+    return Response.json({ error: "method_not_allowed" }, { status: 405, headers: { Allow: allowedMethod } });
+  }
+
+  let requestBody: unknown;
+  if (allowedMethod === "POST") {
+    try {
+      requestBody = await request.json();
+    } catch {
+      return Response.json({ error: "invalid_json" }, { status: 400 });
+    }
+  }
+
+  const req: LegacyRequest = {
+    method: request.method,
+    url: url.pathname + url.search,
+    query: toQuery(url.searchParams),
+    body: requestBody,
+    headers: Object.fromEntries(request.headers.entries()),
+  };
+  const headers = new Headers();
+  let statusCode = 200;
+  let body: BodyInit | null = null;
+
+  const res: LegacyResponse = {
+    get statusCode() { return statusCode; },
+    set statusCode(code: number) { statusCode = code; },
+    status(code) { statusCode = code; return this; },
+    setHeader(name, value) {
+      headers.set(name, Array.isArray(value) ? value.join(", ") : String(value));
+    },
+    json(value) {
+      if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json; charset=utf-8");
+      body = JSON.stringify(value);
+    },
+    send(value) { body = value as BodyInit; },
+    end(value) { body = value === undefined ? null : value as BodyInit; },
+  };
+
+  try {
+    await handler(req, res);
+    return new Response(body, { status: statusCode, headers });
+  } catch (error) {
+    return Response.json(
+      { error: "api_handler_failed", detail: error instanceof Error ? error.message : String(error) },
+      { status: 502 },
+    );
+  }
+}
+
+const YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
+const YAHOO_PATHS = ["/v8/finance/chart/", "/v7/finance/quote", "/v10/finance/"];
+const YAHOO_QUERY = new Set(["interval", "range", "period1", "period2", "events", "includePrePost", "useYfid", "corsDomain", "crumb"]);
+
+async function proxyYahoo(url: URL): Promise<Response> {
+  const legacyPath = url.pathname.match(/^\/yf-proxy(\/.*)$/)?.[1];
+  const rawPath = legacyPath ?? url.searchParams.get("path") ?? "";
+  const safePath = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
+  if (!YAHOO_PATHS.some(prefix => safePath.startsWith(prefix))) {
+    return Response.json({ error: rawPath ? "path_not_allowed" : "missing_path" }, { status: rawPath ? 403 : 400 });
+  }
+
+  const query = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (key !== "path" && YAHOO_QUERY.has(key)) query.set(key, value);
+  }
+  const suffix = query.toString();
+  let lastStatus = 502;
+  for (const host of YAHOO_HOSTS) {
+    try {
+      const upstream = await fetch(host + safePath + (suffix ? "?" + suffix : ""), {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+          Accept: "application/json, text/plain, */*",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (upstream.ok) {
+        const headers = new Headers({
+          "Content-Type": upstream.headers.get("content-type") ?? "application/json",
+          "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
+          "Access-Control-Allow-Origin": "*",
+        });
+        return new Response(upstream.body, { status: upstream.status, headers });
+      }
+      lastStatus = upstream.status;
+      if (upstream.status !== 429 && upstream.status < 500) break;
+    } catch {
+      lastStatus = 502;
+    }
+  }
+  return Response.json({ error: "yahoo_upstream_unavailable", upstreamStatus: lastStatus }, { status: 502 });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const originalUrl = new URL(request.url);
+    if (originalUrl.pathname.startsWith("/yf-proxy/") || originalUrl.pathname === "/api/yf-proxy") {
+      return proxyYahoo(originalUrl);
+    }
+
+    const apiUrl = rewriteLegacyPaths(originalUrl);
+    const postHandler = postHandlers[apiUrl.pathname];
+    if (postHandler) return runLegacyHandler(request, apiUrl, postHandler, "POST");
+
+    const handler = handlers[apiUrl.pathname];
+    if (handler) return runLegacyHandler(request, apiUrl, handler);
+
+    if (apiUrl.pathname.startsWith("/api/")) {
+      return Response.json({ error: "not_found" }, { status: 404 });
+    }
+    return env.ASSETS.fetch(request);
+  },
+};
