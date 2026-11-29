@@ -244,12 +244,13 @@ async function fetchBrapiSingleBatch(
 ): Promise<BrapiQuote[]> {
   if (symbols.length === 0) return [];
   const tickers = symbols.join(',');
-  const tokenParam = token ? `&token=${token}` : '';
-  const url = `https://brapi.dev/api/quote/${tickers}?range=1d&interval=1d&fundamental=false${tokenParam}`;
+  const url = `https://brapi.dev/api/quote/${tickers}?range=1d&interval=1d&fundamental=false`;
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10_000);
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(url, { signal: ctrl.signal, headers });
     clearTimeout(timer);
     if (!res.ok) return [];
     const data = (await res.json()) as BrapiResponse;
