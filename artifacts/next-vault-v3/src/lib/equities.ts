@@ -369,38 +369,45 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
     ?? LOCALE_TICKERS.find(l => l.locale === 'en')!;
 
   const brapiDefs = list.tickers.filter(t => t.source === 'brapi');
-  const yahooDefs = list.tickers.filter(t => t.source === 'yahoo');
+  const yahooDefs = list.tickers;
 
-  const [brapiMap, yahooMap] = await Promise.all([
-    fetchBrapi(brapiDefs.map(t => t.apiSymbol)),
-    fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol)),
-  ]);
+  // Yahoo is queried first for every ticker. BRAPI is used only as a
+  // fallback for symbols configured for BRAPI when Yahoo has no valid quote.
+  const yahooMap = await fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol));
+
+  const missingBrapiSymbols = brapiDefs
+    .filter(def => !yahooMap.has(def.apiSymbol))
+    .map(def => def.apiSymbol.replace(/\.SA$/i, ''));
+
+  const brapiMap = await fetchBrapi(missingBrapiSymbols);
 
   const now = Date.now();
   const quotes: EquityQuote[] = list.tickers.map(def => {
+    const yahooQuote = yahooMap.get(def.apiSymbol);
+    if (yahooQuote) {
+      return {
+        symbol: def.symbol,
+        name: def.name,
+        type: def.type,
+        price: yahooQuote.price,
+        change: yahooQuote.changePercent,
+        currency: yahooQuote.currency ?? def.currency,
+        isLive: true,
+        fetchedAt: now,
+      };
+    }
+
     if (def.source === 'brapi') {
-      const q = brapiMap.get(def.apiSymbol);
-      if (q && typeof q.regularMarketPrice === 'number') {
+      const brapiSymbol = def.apiSymbol.replace(/\\.SA$/i, '');
+      const q = brapiMap.get(brapiSymbol);
+      if (q && typeof q.regularMarketPrice === 'number' &&
+          Number.isFinite(q.regularMarketPrice) && q.regularMarketPrice > 0) {
         return {
           symbol: def.symbol,
           name: def.name,
           type: def.type,
           price: q.regularMarketPrice,
           change: typeof q.regularMarketChangePercent === 'number' ? q.regularMarketChangePercent : null,
-          currency: q.currency ?? def.currency,
-          isLive: true,
-          fetchedAt: now,
-        };
-      }
-    } else {
-      const q = yahooMap.get(def.apiSymbol);
-      if (q) {
-        return {
-          symbol: def.symbol,
-          name: def.name,
-          type: def.type,
-          price: q.price,
-          change: q.changePercent,
           currency: q.currency ?? def.currency,
           isLive: true,
           fetchedAt: now,
