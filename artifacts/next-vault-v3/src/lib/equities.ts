@@ -209,7 +209,7 @@ interface QuoteCache {
   fetchedAt: number;
 }
 
-let _cache: QuoteCache | null = null;
+const _cache = new Map<string, QuoteCache>();
 
 // ─── brapi.dev fetch (Brazilian stocks/FIIs) ─────────────────────────────────
 // Public no-token access is limited to PETR4, MGLU3, VALE3 and ITUB4 (one per call).
@@ -329,9 +329,11 @@ async function fetchYahooViaProxy(
  * Never fabricates numbers.
  */
 export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> {
-  // Return fresh cache if locale matches and TTL not expired
-  if (_cache && _cache.locale === locale && Date.now() - _cache.fetchedAt < EQUITY_TTL_MS) {
-    return _cache.quotes;
+  // Keep an independent cache per locale; switching language must not evict
+  // the previously selected market or trigger avoidable duplicate requests.
+  const cached = _cache.get(locale);
+  if (cached && Date.now() - cached.fetchedAt < EQUITY_TTL_MS) {
+    return cached.quotes;
   }
 
   const list = LOCALE_TICKERS.find(l => l.locale === locale)
@@ -392,7 +394,7 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
     };
   });
 
-  _cache = { quotes, locale, fetchedAt: now };
+  _cache.set(locale, { quotes, locale, fetchedAt: now });
   return quotes;
 }
 
@@ -430,11 +432,29 @@ export function equityTypeBadge(type: EquityType): string {
  */
 export async function fetchGlobalEquityHighlights(): Promise<Array<EquityQuote & { locale: string; marketLabel: string }>> {
   const defs = LOCALE_TICKERS.map(group => ({ group, def: group.tickers.find(t => t.type === 'stock')! }));
-  const yahoo = defs.filter(x => x.def.source === 'yahoo');
-  const results = await Promise.all(yahoo.map(async ({ group, def }) => {
-    const q = await fetchYahooSingle(def.apiSymbol);
-    if (!q) return null;
-    return { symbol:def.symbol,name:def.name,type:def.type,currency:q.currency||def.currency,price:q.price,change:q.changePercent,isLive:true,fetchedAt:Date.now(),locale:group.locale,marketLabel:group.marketLabel };
+  const results = await Promise.all(defs.map(async ({ group, def }) => {
+    const yahoo = await fetchYahooSingle(def.apiSymbol);
+    if (yahoo) {
+      return {
+        symbol: def.symbol, name: def.name, type: def.type,
+        currency: yahoo.currency ?? def.currency, price: yahoo.price,
+        change: yahoo.changePercent, isLive: true, fetchedAt: Date.now(),
+        locale: group.locale, marketLabel: group.marketLabel,
+      };
+    }
+    if (def.source === 'brapi') {
+      const brapi = await fetchBrapi([def.apiSymbol]);
+      const quote = brapi.get(def.apiSymbol.replace(/\.SA$/i, ''));
+      if (quote && typeof quote.regularMarketPrice === 'number') {
+        return {
+          symbol: def.symbol, name: def.name, type: def.type,
+          currency: quote.currency ?? def.currency, price: quote.regularMarketPrice,
+          change: typeof quote.regularMarketChangePercent === 'number' ? quote.regularMarketChangePercent : null,
+          isLive: true, fetchedAt: Date.now(), locale: group.locale, marketLabel: group.marketLabel,
+        };
+      }
+    }
+    return null;
   }));
-  return results.filter((x): x is NonNullable<typeof x> => x !== null);
+  return results.filter((quote): quote is NonNullable<typeof quote> => quote !== null);
 }
