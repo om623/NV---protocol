@@ -62,20 +62,20 @@ const LOCALE_TICKERS: LocaleTickerList[] = [
     tickers: [
       // B3 Blue chips — Yahoo Finance via /yf-proxy (suffix .SA = B3/BOVESPA)
       // All 12 confirmed OK via Yahoo v8/chart (real prices verified Oct 2026)
-      { symbol: 'PETR4',  name: 'Petrobras PN',      type: 'stock',    currency: 'BRL', source: 'yahoo', apiSymbol: 'PETR4.SA' },
-      { symbol: 'VALE3',  name: 'Vale ON',            type: 'stock',    currency: 'BRL', source: 'yahoo', apiSymbol: 'VALE3.SA' },
-      { symbol: 'ITUB4',  name: 'Itaú Unibanco PN',  type: 'stock',    currency: 'BRL', source: 'yahoo', apiSymbol: 'ITUB4.SA' },
-      { symbol: 'BBAS3',  name: 'Banco do Brasil ON', type: 'stock',    currency: 'BRL', source: 'yahoo', apiSymbol: 'BBAS3.SA' },
-      { symbol: 'WEGE3',  name: 'WEG ON',             type: 'stock',    currency: 'BRL', source: 'yahoo', apiSymbol: 'WEGE3.SA' },
-      { symbol: 'MGLU3',  name: 'Magalu ON',          type: 'smallcap', currency: 'BRL', source: 'yahoo', apiSymbol: 'MGLU3.SA' },
+      { symbol: 'PETR4',  name: 'Petrobras PN',      type: 'stock',    currency: 'BRL', source: 'brapi', apiSymbol: 'PETR4.SA' },
+      { symbol: 'VALE3',  name: 'Vale ON',            type: 'stock',    currency: 'BRL', source: 'brapi', apiSymbol: 'VALE3.SA' },
+      { symbol: 'ITUB4',  name: 'Itaú Unibanco PN',  type: 'stock',    currency: 'BRL', source: 'brapi', apiSymbol: 'ITUB4.SA' },
+      { symbol: 'BBAS3',  name: 'Banco do Brasil ON', type: 'stock',    currency: 'BRL', source: 'brapi', apiSymbol: 'BBAS3.SA' },
+      { symbol: 'WEGE3',  name: 'WEG ON',             type: 'stock',    currency: 'BRL', source: 'brapi', apiSymbol: 'WEGE3.SA' },
+      { symbol: 'MGLU3',  name: 'Magalu ON',          type: 'smallcap', currency: 'BRL', source: 'brapi', apiSymbol: 'MGLU3.SA' },
       // B3 ETFs
-      { symbol: 'BOVA11', name: 'ETF Ibovespa',       type: 'etf',      currency: 'BRL', source: 'yahoo', apiSymbol: 'BOVA11.SA' },
-      { symbol: 'IVVB11', name: 'ETF S&P 500 (BR)',   type: 'etf',      currency: 'BRL', source: 'yahoo', apiSymbol: 'IVVB11.SA' },
-      { symbol: 'PRIO3',  name: 'PetroRio ON',        type: 'smallcap', currency: 'BRL', source: 'yahoo', apiSymbol: 'PRIO3.SA' },
+      { symbol: 'BOVA11', name: 'ETF Ibovespa',       type: 'etf',      currency: 'BRL', source: 'brapi', apiSymbol: 'BOVA11.SA' },
+      { symbol: 'IVVB11', name: 'ETF S&P 500 (BR)',   type: 'etf',      currency: 'BRL', source: 'brapi', apiSymbol: 'IVVB11.SA' },
+      { symbol: 'PRIO3',  name: 'PetroRio ON',        type: 'smallcap', currency: 'BRL', source: 'brapi', apiSymbol: 'PRIO3.SA' },
       // B3 FIIs
-      { symbol: 'HGLG11', name: 'CSHG Logística FII', type: 'fii',      currency: 'BRL', source: 'yahoo', apiSymbol: 'HGLG11.SA' },
-      { symbol: 'MXRF11', name: 'Maxi Renda FII',     type: 'fii',      currency: 'BRL', source: 'yahoo', apiSymbol: 'MXRF11.SA' },
-      { symbol: 'KNRI11', name: 'Kinea Renda Imob.',  type: 'fii',      currency: 'BRL', source: 'yahoo', apiSymbol: 'KNRI11.SA' },
+      { symbol: 'HGLG11', name: 'CSHG Logística FII', type: 'fii',      currency: 'BRL', source: 'brapi', apiSymbol: 'HGLG11.SA' },
+      { symbol: 'MXRF11', name: 'Maxi Renda FII',     type: 'fii',      currency: 'BRL', source: 'brapi', apiSymbol: 'MXRF11.SA' },
+      { symbol: 'KNRI11', name: 'Kinea Renda Imob.',  type: 'fii',      currency: 'BRL', source: 'brapi', apiSymbol: 'KNRI11.SA' },
     ],
   },
   {
