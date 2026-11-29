@@ -228,14 +228,14 @@ function quoteChartResponse(symbol: string, quote: NormalizedQuote): Response {
   };
   return Response.json(
     { chart: { result: [{ meta, indicators: { quote: [{ close: [] }] } }], error: null } },
-    headers: {
+    { headers: {
       "Cache-Control": quote.delayed
         ? "public, max-age=300, s-maxage=300"
         : "public, max-age=30, s-maxage=60",
       "Access-Control-Allow-Origin": "*",
       "X-NV-Quote-Source": quote.source,
       "X-NV-Quote-Status": quote.delayed ? "delayed" : "provider",
-    },
+    } },
   );
 }
 
