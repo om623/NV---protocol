@@ -285,8 +285,8 @@ async function fetchBrapi(apiSymbols: string[]): Promise<Map<string, BrapiQuote>
   return map;
 }
 
-// ─── Yahoo Finance via Vite dev-proxy (/yf-proxy → query1.finance.yahoo.com) ──
-// Same proxy pattern used by commodities.ts and indices.ts.
+// ─── Yahoo Finance via Cloudflare Worker /yf-proxy ───────────────────────────
+// Vite's dev proxy handles the same path locally; production uses Worker failover.
 // Each symbol is fetched individually via /v8/finance/chart — no auth required.
 // Symbols that return empty results (e.g. some ADX/DFM tickers) set isLive=false.
 
