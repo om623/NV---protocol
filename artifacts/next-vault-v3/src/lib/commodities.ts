@@ -116,6 +116,10 @@ async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
         spark: [],
       });
     }
+    if (map.size === 0) return getStaleGoldPriceCache();
+    for (const [symbol, quote] of goldPriceCache?.quotes ?? []) {
+      if (!map.has(symbol)) map.set(symbol, { ...quote, isLive: false });
+    }
     goldPriceCache = { quotes: map, fetchedAt: Date.now() };
   } catch {
     // Preserve last-known prices, but never keep them marked as live after an outage.
