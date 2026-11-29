@@ -1,7 +1,7 @@
 // ─── NV Protocol — Market Ticker Tape ────────────────────────────────────────
 // A horizontal, continuously-scrolling market tape showing real equity quotes
-// for the locale selected by the user. Data comes from fetchEquityQuotes() which
-// uses brapi.dev (Brazilian market, free) and Yahoo Finance via Supabase proxy.
+// for the locale selected by the user. Data comes from fetchEquityQuotes():
+// Yahoo Finance through the Cloudflare Worker, with brapi.dev as B3 fallback.
 // If a live source is unavailable the component shows the symbol + "—" change
 // with an explicit "aguardando dado" indicator — no fabricated numbers.
 
