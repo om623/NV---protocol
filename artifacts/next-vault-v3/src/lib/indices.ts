@@ -1,6 +1,6 @@
-// ─── Global indices — real data via Vite dev proxy → Yahoo Finance ────────────
-// Uses the /yf-proxy path in vite.config.ts (rewrites → query1.finance.yahoo.com).
-// No API key required. Returns the latest regular market price, previous close,
+// ─── Global indices — real data via Cloudflare Worker /yf-proxy ─────────────
+// Vite's dev proxy handles the same path locally; production tries Yahoo query1/query2.
+// B3 indices use official/mirror daily-close routes. Returns the latest market price, previous close,
 // and % change for each index. Data may be delayed per Yahoo Finance terms.
 
 export interface IndexQuote {
