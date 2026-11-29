@@ -25,7 +25,7 @@ function typeBadgeStyle(type: string): string {
 }
 
 // ─── Single ticker item ───────────────────────────────────────────────────────
-function TickerItem({ quote }: { quote: EquityQuote }) {
+function TickerItem({ quote, staleLabel }: { quote: EquityQuote; staleLabel: string }) {
   const positive = quote.change !== null ? quote.change >= 0 : null;
   const changeColor = positive === null
     ? 'text-muted-foreground/40'
@@ -44,8 +44,15 @@ function TickerItem({ quote }: { quote: EquityQuote }) {
       </span>
 
       {/* Symbol */}
-      <span className="text-[11px] font-mono font-bold text-foreground/90 tracking-wide" translate="no">
-        {quote.symbol}
+      <span className="inline-flex items-center gap-1">
+        <span className="text-[11px] font-mono font-bold text-foreground/90 tracking-wide" translate="no">
+          {quote.symbol}
+        </span>
+        {!quote.isLive && (
+          <span title={staleLabel} aria-label={staleLabel}>
+            <AlertCircle size={8} className="text-amber-500/75" />
+          </span>
+        )}
       </span>
 
       {/* Price */}
@@ -231,14 +238,14 @@ export function MarketTicker() {
             <span className="inline-flex items-center">
               {loading
                 ? items.map(i => <LoadingItem key={`a-${i}`} idx={i as number} />)
-                : (items as EquityQuote[]).map(q => <TickerItem key={`a-${q.symbol}`} quote={q} />)
+                : (items as EquityQuote[]).map(q => <TickerItem key={`a-${q.symbol}`} quote={q} staleLabel={t('ticker.apiPending')} />)
               }
             </span>
             {/* Second copy for seamless loop */}
             <span className="inline-flex items-center" aria-hidden="true">
               {loading
                 ? items.map(i => <LoadingItem key={`b-${i}`} idx={i as number} />)
-                : (items as EquityQuote[]).map(q => <TickerItem key={`b-${q.symbol}`} quote={q} />)
+                : (items as EquityQuote[]).map(q => <TickerItem key={`b-${q.symbol}`} quote={q} staleLabel={t('ticker.apiPending')} />)
               }
             </span>
           </div>
