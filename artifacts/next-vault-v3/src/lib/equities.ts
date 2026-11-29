@@ -232,9 +232,11 @@ interface BrapiResponse {
 }
 
 /** How many tickers brapi allows per request on the free tier (no token) */
-const BRAPI_BATCH_FREE = 3;
-/** How many tickers brapi allows per request with a token */
-const BRAPI_BATCH_TOKEN = 50;
+const BRAPI_BATCH_FREE = 1;
+/** Keep one symbol per request unless the account's plan is explicitly known. */
+const BRAPI_BATCH_TOKEN = 1;
+/** Public sandbox symbols available without an API token. */
+const BRAPI_PUBLIC_SYMBOLS = new Set(['PETR4', 'MGLU3', 'VALE3', 'ITUB4']);
 
 async function fetchBrapiSingleBatch(
   symbols: string[],
@@ -263,30 +265,22 @@ async function fetchBrapi(apiSymbols: string[]): Promise<Map<string, BrapiQuote>
   if (apiSymbols.length === 0) return map;
 
   const token = (import.meta.env.VITE_BRAPI_TOKEN as string | undefined) || undefined;
+  // Without a token, only the four documented public test tickers are available.
+  const eligibleSymbols = token ? apiSymbols : apiSymbols.filter(symbol => BRAPI_PUBLIC_SYMBOLS.has(symbol));
   const batchSize = token ? BRAPI_BATCH_TOKEN : BRAPI_BATCH_FREE;
 
   // Split into batches
   const batches: string[][] = [];
-  for (let i = 0; i < apiSymbols.length; i += batchSize) {
-    batches.push(apiSymbols.slice(i, i + batchSize));
+  for (let i = 0; i < eligibleSymbols.length; i += batchSize) {
+    batches.push(eligibleSymbols.slice(i, i + batchSize));
   }
 
-  // With a token: single large batch — parallel fine.
-  // Without token: sequential with 350ms stagger to stay under the free-tier
-  // rate limit. The first batch resolves quickly so the tape populates fast.
-  if (token) {
-    const results = await Promise.all(batches.map(b => fetchBrapiSingleBatch(b, token)));
-    for (const quotes of results) {
-      for (const q of quotes) map.set(q.symbol, q);
-    }
-  } else {
-    for (let i = 0; i < batches.length; i++) {
-      const quotes = await fetchBrapiSingleBatch(batches[i], token);
-      for (const q of quotes) map.set(q.symbol, q);
-      if (i < batches.length - 1) {
-        await new Promise<void>(resolve => setTimeout(resolve, 350));
-      }
-    }
+  // Sequential requests avoid exceeding the documented one-symbol free limit
+  // and keep the no-token public test route under its per-IP rate limit.
+  for (let i = 0; i < batches.length; i++) {
+    const quotes = await fetchBrapiSingleBatch(batches[i], token);
+    for (const q of quotes) map.set(q.symbol, q);
+    if (i < batches.length - 1) await new Promise<void>(resolve => setTimeout(resolve, 350));
   }
   return map;
 }
@@ -380,6 +374,21 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
 
   const now = Date.now();
   const quotes: EquityQuote[] = list.tickers.map(def => {
+    // Yahoo is the primary quote route for every market.
+    const yahooQuote = yahooMap.get(def.apiSymbol);
+    if (yahooQuote) {
+      return {
+        symbol: def.symbol,
+        name: def.name,
+        type: def.type,
+        price: yahooQuote.price,
+        change: yahooQuote.changePercent,
+        currency: yahooQuote.currency ?? def.currency,
+        isLive: true,
+        fetchedAt: now,
+      };
+    }
+    // Brapi is an independent B3 fallback, not a replacement for Yahoo.
     if (def.source === 'brapi') {
       const q = brapiMap.get(def.apiSymbol.replace(/\.SA$/i, ''));
       if (q && typeof q.regularMarketPrice === 'number') {
@@ -394,21 +403,6 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
           fetchedAt: now,
         };
       }
-    }
-    // Yahoo remains the primary route for Yahoo listings and the fallback
-    // route for B3 assets when Brapi is rate-limited or has no quote.
-    const yahooQuote = yahooMap.get(def.apiSymbol);
-    if (yahooQuote) {
-      return {
-        symbol: def.symbol,
-        name: def.name,
-        type: def.type,
-        price: yahooQuote.price,
-        change: yahooQuote.changePercent,
-        currency: yahooQuote.currency ?? def.currency,
-        isLive: true,
-        fetchedAt: now,
-      };
     }
     // API unavailable for this ticker — return stub, no fabricated data
     return {
