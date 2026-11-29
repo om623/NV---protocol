@@ -3,9 +3,8 @@
 // Data sources (real, no fabrication):
 //   • Yahoo Finance via Vite dev-proxy /yf-proxy → query1.finance.yahoo.com
 //       for all equities including B3 (suffix .SA) — no key, no Supabase required
-//   • brapi.dev kept as fallback type in the EquityDef type but not used for
-//       routing: brapi now requires token for most symbols (ETFs, FIIs, most stocks).
-//       All tickers are routed through Yahoo with their exchange suffix.
+//   • brapi.dev is used as a fallback for B3 symbols (.SA) only when Yahoo
+//       has no valid quote. BRAPI free-tier limits are handled in small batches.
 //   • If Yahoo returns no result for a ticker, EquityQuote.isLive = false.
 //     The tape shows the symbol + "—" change — no fabricated numbers.
 //
@@ -368,11 +367,13 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
   const list = LOCALE_TICKERS.find(l => l.locale === locale)
     ?? LOCALE_TICKERS.find(l => l.locale === 'en')!;
 
-  const brapiDefs = list.tickers.filter(t => t.source === 'brapi');
+  const brapiDefs = list.tickers.filter(
+    t => t.source === 'brapi' || /\.SA$/i.test(t.apiSymbol),
+  );
   const yahooDefs = list.tickers;
 
-  // Yahoo is queried first for every ticker. BRAPI is used only as a
-  // fallback for symbols configured for BRAPI when Yahoo has no valid quote.
+  // Yahoo is queried first for every ticker. BRAPI is a fallback for
+  // BRAPI-configured symbols and B3 (.SA) tickers when Yahoo has no valid quote.
   const yahooMap = await fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol));
 
   const missingBrapiSymbols = brapiDefs
@@ -397,8 +398,8 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
       };
     }
 
-    if (def.source === 'brapi') {
-      const brapiSymbol = def.apiSymbol.replace(/\\.SA$/i, '');
+    if (def.source === 'brapi' || /\.SA$/i.test(def.apiSymbol)) {
+      const brapiSymbol = def.apiSymbol.replace(/\.SA$/i, '');
       const q = brapiMap.get(brapiSymbol);
       if (q && typeof q.regularMarketPrice === 'number' &&
           Number.isFinite(q.regularMarketPrice) && q.regularMarketPrice > 0) {
