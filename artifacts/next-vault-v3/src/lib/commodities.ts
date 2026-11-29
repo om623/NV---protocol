@@ -20,8 +20,10 @@ export interface CommodityQuote {
   exchange?: string;
   /** ms timestamp of data */
   dataTimestamp: number;
-  /** true = live quote from API, false = could not fetch */
+  /** true = quote returned by a provider; delayed/stale status is separate */
   isLive: boolean;
+  /** Provider's published delay, in minutes, when known */
+  delayedMinutes?: number;
   /** 5-day daily close prices for mini-chart — empty if unavailable */
   spark: number[];
 }
@@ -49,13 +51,71 @@ const YF_MAP: Record<string, { yfSym: string; unit: string; currency: string }> 
 // Symbols whose YF price is in USX (US cents) and must be divided by 100
 const USX_SYMBOLS = new Set(['ZC', 'ZW', 'ZS']);
 
-// Coinbase fallback for precious metals (CORS-friendly, no proxy needed)
-const COINBASE_MAP: Partial<Record<string, string>> = {
-  XAU: 'XAU',
-  XAG: 'XAG',
-  XPT: 'XPT',
-  XPD: 'XPD',
+// GoldPrice.dev provides a licensed, 15-minute-delayed public fallback for XAU,
+// XAG, HG, XPT and XPD. Its free commercial tier requires visible attribution.
+const GOLDPRICE_SYMBOLS: Record<string, string> = {
+  XAU: "XAU-USD-SPOT",
+  XAG: "XAG-USD-SPOT",
+  HG: "HG-USD-SPOT",
+  XPT: "XPT-USD-SPOT",
+  XPD: "XPD-USD-SPOT",
 };
+
+interface GoldPriceSpotRow {
+  symbol: string;
+  price?: string;
+  quote_currency: string;
+  unit: string;
+  contract_type: string;
+  is_stale: boolean;
+  computed_at?: string;
+}
+interface GoldPriceResponse {
+  symbols?: GoldPriceSpotRow[];
+  delayed_minutes?: number;
+}
+
+let goldPriceCache: { quotes: Map<string, CommodityQuote>; fetchedAt: number } | null = null;
+const GOLDPRICE_CACHE_MS = 10 * 60 * 1000;
+
+async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
+  if (goldPriceCache && Date.now() - goldPriceCache.fetchedAt < GOLDPRICE_CACHE_MS) {
+    return goldPriceCache.quotes;
+  }
+  const map = new Map<string, CommodityQuote>();
+  try {
+    const response = await fetch("/api/goldprice-metals", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!response.ok) return map;
+    const payload = await response.json() as GoldPriceResponse;
+    for (const row of payload.symbols ?? []) {
+      const nvSymbol = Object.keys(GOLDPRICE_SYMBOLS).find(key => GOLDPRICE_SYMBOLS[key] === row.symbol);
+      const price = Number(row.price);
+      if (!nvSymbol || !Number.isFinite(price) || price <= 0) continue;
+      const timestamp = row.computed_at ? Date.parse(row.computed_at) : NaN;
+      map.set(nvSymbol, {
+        symbol: nvSymbol,
+        price,
+        currency: row.quote_currency || "USD",
+        unit: nvSymbol === "HG" ? "USD/lb · spot" : "USD/troy oz · spot",
+        changePercent: null,
+        prevClose: null,
+        exchange: `GoldPrice.dev · spot · ${payload.delayed_minutes ?? 15}m delay`,
+        dataTimestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
+        isLive: !row.is_stale,
+        delayedMinutes: payload.delayed_minutes ?? 15,
+        spark: [],
+      });
+    }
+    goldPriceCache = { quotes: map, fetchedAt: Date.now() };
+  } catch {
+    // Keep the last successful fallback cache, if any.
+    return goldPriceCache?.quotes ?? map;
+  }
+  return map;
+}
 
 // ─── Yahoo Finance fetch ───────────────────────────────────────────────────────
 
@@ -128,30 +188,6 @@ async function fetchYFQuote(
   }
 }
 
-// ─── Coinbase fetch (CORS-friendly) ───────────────────────────────────────────
-
-interface CoinbaseSpotResponse {
-  data: { amount: string; base: string; currency: string };
-}
-
-async function fetchCoinbaseSpot(nvSym: string, cbBase: string): Promise<number | null> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 6000);
-  try {
-    const res = await fetch(`https://api.coinbase.com/v2/prices/${cbBase}-USD/spot`, {
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as CoinbaseSpotResponse;
-    const val = parseFloat(json?.data?.amount ?? '');
-    return Number.isFinite(val) ? val : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -165,37 +201,24 @@ export async function fetchCommodityPrices(
   const map = new Map<string, CommodityQuote>();
   if (symbols.length === 0) return map;
 
-  // Fetch all known symbols in parallel
+  // Yahoo futures remain primary. GoldPrice.dev is a separate, clearly labelled
+  // spot fallback for the five supported metals when the Yahoo route is unavailable.
   const tasks = symbols
-    .filter(s => s in YF_MAP)
-    .map(async (nvSym) => {
-      const { yfSym, unit } = YF_MAP[nvSym];
-      const quote = await fetchYFQuote(nvSym, yfSym, unit);
-      if (quote) {
-        map.set(nvSym, quote);
-        return;
-      }
-      // Fallback: Coinbase for precious metals
-      const cbBase = COINBASE_MAP[nvSym];
-      if (cbBase) {
-        const cbPrice = await fetchCoinbaseSpot(nvSym, cbBase);
-        if (cbPrice !== null) {
-          map.set(nvSym, {
-            symbol: nvSym,
-            price: cbPrice,
-            currency: 'USD',
-            unit: YF_MAP[nvSym].unit,
-            changePercent: null, // Coinbase spot doesn't give change %
-            prevClose: null,
-            exchange: 'Coinbase',
-            dataTimestamp: Date.now(),
-            isLive: true,
-            spark: [],
-          });
-        }
-      }
+    .filter(symbol => symbol in YF_MAP)
+    .map(async symbol => {
+      const { yfSym, unit } = YF_MAP[symbol];
+      const quote = await fetchYFQuote(symbol, yfSym, unit);
+      if (quote) map.set(symbol, quote);
     });
 
   await Promise.allSettled(tasks);
+  const missingMetals = symbols.filter(symbol => symbol in GOLDPRICE_SYMBOLS && !map.has(symbol));
+  if (missingMetals.length > 0) {
+    const fallback = await fetchGoldPriceMetals();
+    for (const symbol of missingMetals) {
+      const quote = fallback.get(symbol);
+      if (quote) map.set(symbol, quote);
+    }
+  }
   return map;
 }
