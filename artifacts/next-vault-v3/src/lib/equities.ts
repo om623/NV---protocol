@@ -374,14 +374,14 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
   const yahooDefs = list.tickers;
 
   const [brapiMap, yahooMap] = await Promise.all([
-    fetchBrapi(brapiDefs.map(t => t.apiSymbol)),
+    fetchBrapi(brapiDefs.map(t => t.apiSymbol.replace(/\.SA$/i, ''))),
     fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol)),
   ]);
 
   const now = Date.now();
   const quotes: EquityQuote[] = list.tickers.map(def => {
     if (def.source === 'brapi') {
-      const q = brapiMap.get(def.apiSymbol);
+      const q = brapiMap.get(def.apiSymbol.replace(/\.SA$/i, ''));
       if (q && typeof q.regularMarketPrice === 'number') {
         return {
           symbol: def.symbol,
