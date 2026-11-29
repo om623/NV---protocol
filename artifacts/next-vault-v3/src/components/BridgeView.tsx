@@ -358,7 +358,7 @@ export function BridgeView({
   // ─────────────────────────────────────────────────────────────
 
   async function handleBridge() {
-    console.log('NV Bridge: botão Iniciar Bridge acionado');
+    console.log('NV Bridge: botão Start bridge acionado');
 
     // Carteira
     if (!provider) {
@@ -425,7 +425,7 @@ export function BridgeView({
         });
         setStatus('success');
         setMessage(
-          `${result.statusMessage} Protocolo: ${result.tool} · Bridge: ${result.bridge}.${result.estimatedOutput ? ` Saída mínima estimada: ${result.estimatedOutput} ${selectedDestinationToken.symbol}.` : ''} Hash origem: ${result.transactionHash}${result.destinationTxHash ? ` · Hash destino: ${result.destinationTxHash}` : ''}`,
+          `${result.statusMessage} Protocol: ${result.tool} · Bridge: ${result.bridge}.${result.estimatedOutput ? ` Saída mínima estimada: ${result.estimatedOutput} ${selectedDestinationToken.symbol}.` : ''} Hash origem: ${result.transactionHash}${result.destinationTxHash ? ` · Hash destino: ${result.destinationTxHash}` : ''}`,
         );
         setAmount('');
       } catch (error) {
@@ -540,7 +540,7 @@ export function BridgeView({
             </h1>
 
             <p className="text-sm text-muted-foreground">
-              CCTP para USDC · LI.FI para múltiplos ativos
+              CCTP for USDC · LI.FI for multiple assets
             </p>
           </div>
 
@@ -576,10 +576,10 @@ export function BridgeView({
 
       {routeProvider === 'lifi' && (
         <div className="rounded-xl border border-primary/15 bg-primary/5 p-3 text-xs text-muted-foreground">
-          LI.FI agrega provedores de bridge e exchanges para encontrar rotas cross-chain entre redes EVM mainnet. Redes e ativos são carregados do catálogo oficial; a execução depende de uma cotação disponível para o par e valor selecionados. Testnets e Solana continuam no fluxo CCTP original.
-          {lifiNetworksLoading || lifiTokensLoading ? <span className="block mt-2 text-primary">Carregando redes e ativos compatíveis...</span> : null}
+          LI.FI aggregates bridge providers and exchanges to find cross-chain routes between EVM mainnets. Networks and assets are loaded from the official catalog; execution requires an available quote for the selected pair and amount. Testnets and Solana remain on the original CCTP flow.
+          {lifiNetworksLoading || lifiTokensLoading ? <span className="block mt-2 text-primary">Loading supported networks and assets...</span> : null}
           {lifiError ? <span className="block mt-2 text-amber-400">{lifiError}</span> : null}
-          {!lifiNetworksLoading && !lifiNetworks.length && !lifiError ? <span className="block mt-2 text-amber-400">Nenhuma rede EVM desta configuração está disponível no catálogo LI.FI no momento.</span> : null}
+          {!lifiNetworksLoading && !lifiNetworks.length && !lifiError ? <span className="block mt-2 text-amber-400">No EVM networks from this configuration are currently available in the LI.FI catalog.</span> : null}
         </div>
       )}
 
@@ -808,7 +808,7 @@ export function BridgeView({
           <div className="flex justify-between text-sm">
 
             <span className="text-muted-foreground">
-              Protocolo
+              Protocol
             </span>
 
             <span className="font-mono text-primary">
@@ -820,11 +820,11 @@ export function BridgeView({
           <div className="flex justify-between text-sm">
 
             <span className="text-muted-foreground">
-              Taxa da Bridge
+              Bridge fee
             </span>
 
             <span className="font-mono text-foreground">
-              {routeProvider === 'lifi' ? 'Calculada pela LI.FI' : route ? `${route.fee} USDC` : '—'}
+              {routeProvider === 'lifi' ? 'Calculated by LI.FI' : route ? `${route.fee} USDC` : '—'}
             </span>
 
           </div>
@@ -832,11 +832,11 @@ export function BridgeView({
           <div className="flex justify-between text-sm">
 
             <span className="text-muted-foreground">
-              Tempo estimado
+              Estimated time
             </span>
 
             <span className="font-mono text-foreground">
-              {routeProvider === 'lifi' ? 'Estimado pela rota' : route?.estimatedTime ?? '—'}
+              {routeProvider === 'lifi' ? 'Route estimate' : route?.estimatedTime ?? '—'}
             </span>
 
           </div>
@@ -879,13 +879,13 @@ export function BridgeView({
                 className="animate-spin"
               />
 
-              Processando Bridge...
+              Processing bridge...
             </>
           ) : (
             <>
               <ArrowRight size={16} />
 
-              Iniciar Bridge
+              Start bridge
             </>
           )}
 
