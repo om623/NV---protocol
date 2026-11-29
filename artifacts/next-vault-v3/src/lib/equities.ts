@@ -225,62 +225,37 @@ interface BrapiQuote {
 }
 
 interface BrapiResponse {
-  results?: BrapiQuote[];
+  results?: Array<BrapiQuote & { requestedSymbol?: string; data?: BrapiQuote }>;
   error?: boolean;
   message?: string;
 }
 
-/** How many tickers brapi allows per request on the free tier (no token) */
-const BRAPI_BATCH_FREE = 1;
-/** Keep one symbol per request unless the account's plan is explicitly known. */
-const BRAPI_BATCH_TOKEN = 1;
-/** Public sandbox symbols available without an API token. */
-const BRAPI_PUBLIC_SYMBOLS = new Set(['PETR4', 'MGLU3', 'VALE3', 'ITUB4']);
-
-async function fetchBrapiSingleBatch(
-  symbols: string[],
-  token: string | undefined,
-): Promise<BrapiQuote[]> {
-  if (symbols.length === 0) return [];
-  const tickers = symbols.join(',');
-  const url = `https://brapi.dev/api/quote/${tickers}?range=1d&interval=1d&fundamental=false`;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10_000);
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(url, { signal: ctrl.signal, headers });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as BrapiResponse;
-    if (data.error) return [];
-    return data.results ?? [];
-  } catch {
-    return [];
-  }
-}
-
+/**
+ * Fetch B3 quotes through the Cloudflare Worker.
+ * The API key, if configured, remains a Worker secret and is never bundled
+ * into the browser. Without a key, the Worker limits requests to brapi's
+ * four public test symbols.
+ */
 async function fetchBrapi(apiSymbols: string[]): Promise<Map<string, BrapiQuote>> {
   const map = new Map<string, BrapiQuote>();
-  if (apiSymbols.length === 0) return map;
-
-  const token = (import.meta.env.VITE_BRAPI_TOKEN as string | undefined) || undefined;
-  // Without a token, only the four documented public test tickers are available.
-  const eligibleSymbols = token ? apiSymbols : apiSymbols.filter(symbol => BRAPI_PUBLIC_SYMBOLS.has(symbol));
-  const batchSize = token ? BRAPI_BATCH_TOKEN : BRAPI_BATCH_FREE;
-
-  // Split into batches
-  const batches: string[][] = [];
-  for (let i = 0; i < eligibleSymbols.length; i += batchSize) {
-    batches.push(eligibleSymbols.slice(i, i + batchSize));
-  }
-
-  // Sequential requests avoid exceeding the documented one-symbol free limit
-  // and keep the no-token public test route under its per-IP rate limit.
-  for (let i = 0; i < batches.length; i++) {
-    const quotes = await fetchBrapiSingleBatch(batches[i], token);
-    for (const q of quotes) map.set(q.symbol, q);
-    if (i < batches.length - 1) await new Promise<void>(resolve => setTimeout(resolve, 350));
+  const symbols = [...new Set(apiSymbols.map(symbol => symbol.replace(/\\.SA$/i, "")))];
+  if (symbols.length === 0) return map;
+  try {
+    const response = await fetch(`/api/brapi-quote?symbols=${encodeURIComponent(symbols.join(","))}`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!response.ok) return map;
+    const payload = await response.json() as BrapiResponse;
+    for (const item of payload.results ?? []) {
+      const quote = item.data ?? item;
+      const symbol = (item.symbol ?? item.requestedSymbol ?? quote.symbol ?? "").replace(/\\.SA$/i, "").toUpperCase();
+      if (symbol && typeof quote.regularMarketPrice === "number" && Number.isFinite(quote.regularMarketPrice)) {
+        map.set(symbol, { ...quote, symbol });
+      }
+    }
+  } catch {
+    // Yahoo remains the primary route; Brapi is a best-effort independent fallback.
   }
   return map;
 }
