@@ -1,5 +1,5 @@
 // Vercel Serverless Function — official B3 public index-statistics endpoint.
-// Returns the year matrix for one allowlisted B3 index. This is a daily-close
+// Returns the year matrix for one allowlisted B3 index, including Ibovespa. This is a daily-close
 // source (not an intraday feed); the client validates the latest trading date.
 import type { IncomingMessage, ServerResponse } from 'http';
 
@@ -11,7 +11,7 @@ type Res = ServerResponse & {
   setHeader(name: string, value: string | number | readonly string[]): void;
 };
 
-const ALLOWED = new Set(['ICON', 'IFNC', 'IMAT', 'IMOB', 'INDX', 'UTIL', 'IFIX', 'SMLL']);
+const ALLOWED = new Set(['IBOV', 'ICON', 'IFNC', 'IMAT', 'IMOB', 'INDX', 'UTIL', 'IFIX', 'SMLL']);
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   const raw = req.query['symbol'];
