@@ -3,9 +3,8 @@
 // Data sources (real, no fabrication):
 //   • Yahoo Finance via Vite dev-proxy /yf-proxy → query1.finance.yahoo.com
 //       for all equities including B3 (suffix .SA) — no key, no Supabase required
-//   • brapi.dev kept as fallback type in the EquityDef type but not used for
-//       routing: brapi now requires token for most symbols (ETFs, FIIs, most stocks).
-//       All tickers are routed through Yahoo with their exchange suffix.
+//   • brapi.dev is used as a fallback for B3 symbols (.SA) only when Yahoo
+//       has no valid quote. BRAPI free-tier limits are handled in small batches.
 //   • If Yahoo returns no result for a ticker, EquityQuote.isLive = false.
 //     The tape shows the symbol + "—" change — no fabricated numbers.
 //
@@ -368,39 +367,48 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
   const list = LOCALE_TICKERS.find(l => l.locale === locale)
     ?? LOCALE_TICKERS.find(l => l.locale === 'en')!;
 
-  const brapiDefs = list.tickers.filter(t => t.source === 'brapi');
-  const yahooDefs = list.tickers.filter(t => t.source === 'yahoo');
+  const brapiDefs = list.tickers.filter(
+    t => t.source === 'brapi' || /\.SA$/i.test(t.apiSymbol),
+  );
+  const yahooDefs = list.tickers;
 
-  const [brapiMap, yahooMap] = await Promise.all([
-    fetchBrapi(brapiDefs.map(t => t.apiSymbol)),
-    fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol)),
-  ]);
+  // Yahoo is queried first for every ticker. BRAPI is a fallback for
+  // BRAPI-configured symbols and B3 (.SA) tickers when Yahoo has no valid quote.
+  const yahooMap = await fetchYahooViaProxy(yahooDefs.map(t => t.apiSymbol));
+
+  const missingBrapiSymbols = brapiDefs
+    .filter(def => !yahooMap.has(def.apiSymbol))
+    .map(def => def.apiSymbol.replace(/\.SA$/i, ''));
+
+  const brapiMap = await fetchBrapi(missingBrapiSymbols);
 
   const now = Date.now();
   const quotes: EquityQuote[] = list.tickers.map(def => {
-    if (def.source === 'brapi') {
-      const q = brapiMap.get(def.apiSymbol);
-      if (q && typeof q.regularMarketPrice === 'number') {
+    const yahooQuote = yahooMap.get(def.apiSymbol);
+    if (yahooQuote) {
+      return {
+        symbol: def.symbol,
+        name: def.name,
+        type: def.type,
+        price: yahooQuote.price,
+        change: yahooQuote.changePercent,
+        currency: yahooQuote.currency ?? def.currency,
+        isLive: true,
+        fetchedAt: now,
+      };
+    }
+
+    if (def.source === 'brapi' || /\.SA$/i.test(def.apiSymbol)) {
+      const brapiSymbol = def.apiSymbol.replace(/\.SA$/i, '');
+      const q = brapiMap.get(brapiSymbol);
+      if (q && typeof q.regularMarketPrice === 'number' &&
+          Number.isFinite(q.regularMarketPrice) && q.regularMarketPrice > 0) {
         return {
           symbol: def.symbol,
           name: def.name,
           type: def.type,
           price: q.regularMarketPrice,
           change: typeof q.regularMarketChangePercent === 'number' ? q.regularMarketChangePercent : null,
-          currency: q.currency ?? def.currency,
-          isLive: true,
-          fetchedAt: now,
-        };
-      }
-    } else {
-      const q = yahooMap.get(def.apiSymbol);
-      if (q) {
-        return {
-          symbol: def.symbol,
-          name: def.name,
-          type: def.type,
-          price: q.price,
-          change: q.changePercent,
           currency: q.currency ?? def.currency,
           isLive: true,
           fetchedAt: now,
