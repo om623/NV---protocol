@@ -78,6 +78,12 @@ interface GoldPriceResponse {
 let goldPriceCache: { quotes: Map<string, CommodityQuote>; fetchedAt: number } | null = null;
 const GOLDPRICE_CACHE_MS = 10 * 60 * 1000;
 
+function getStaleGoldPriceCache(): Map<string, CommodityQuote> {
+  return new Map([...(goldPriceCache?.quotes ?? new Map())].map(([symbol, quote]) => [
+    symbol, { ...quote, isLive: false },
+  ]));
+}
+
 async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
   if (goldPriceCache && Date.now() - goldPriceCache.fetchedAt < GOLDPRICE_CACHE_MS) {
     return goldPriceCache.quotes;
@@ -88,7 +94,7 @@ async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(9000),
     });
-    if (!response.ok) return map;
+    if (!response.ok) return getStaleGoldPriceCache();
     const payload = await response.json() as GoldPriceResponse;
     for (const row of payload.symbols ?? []) {
       const nvSymbol = Object.keys(GOLDPRICE_SYMBOLS).find(key => GOLDPRICE_SYMBOLS[key] === row.symbol);
@@ -111,8 +117,8 @@ async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
     }
     goldPriceCache = { quotes: map, fetchedAt: Date.now() };
   } catch {
-    // Keep the last successful fallback cache, if any.
-    return goldPriceCache?.quotes ?? map;
+    // Preserve last-known prices, but never keep them marked as live after an outage.
+    return getStaleGoldPriceCache();
   }
   return map;
 }
