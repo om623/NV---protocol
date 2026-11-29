@@ -142,7 +142,7 @@ async function proxyBrapi(url: URL, env: Env): Promise<Response> {
   }
   const requested = (url.searchParams.get("symbols") ?? "")
     .split(",")
-    .map(symbol => symbol.trim().toUpperCase().replace(/\\.SA$/i, ""))
+    .map(symbol => symbol.trim().toUpperCase().replace(/\.SA$/i, ""))
     .filter(Boolean);
   const symbols = [...new Set(requested)].slice(0, 12);
   if (!symbols.length || symbols.some(symbol => !/^[A-Z0-9]{1,12}$/.test(symbol))) {
