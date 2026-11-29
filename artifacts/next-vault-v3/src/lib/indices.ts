@@ -287,9 +287,10 @@ export async function fetchAllIndices(): Promise<Map<string, IndexQuote>> {
 
   // Preserve last-known values across partial provider outages, but explicitly
   // downgrade them to stale until a source confirms a fresh market timestamp.
-  const quotes = new Map<string, IndexQuote>(
-    [..._state.quotes].map(([symbol, quote]) => [symbol, { ...quote, isLive: false }]),
-  );
+  const quotes = new Map<string, IndexQuote>();
+  for (const [symbol, quote] of _state.quotes) {
+    quotes.set(symbol, { ...quote, isLive: false });
+  }
   let freshCount = 0;
   for (const result of results) {
     if (result.status === 'fulfilled' && result.value) {
