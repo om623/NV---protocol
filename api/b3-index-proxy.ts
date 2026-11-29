@@ -1,5 +1,5 @@
 // Vercel Serverless Function — public B3 index daily-close proxy.
-// Only forwards the eight supported B3 sector/segment index symbols to Dados B3.
+// Forwards the Ibovespa and eight supported B3 sector/segment index symbols to Dados B3.
 import type { IncomingMessage, ServerResponse } from 'http';
 
 type Req = IncomingMessage & { query: Record<string, string | string[]> };
@@ -10,7 +10,7 @@ type Res = ServerResponse & {
   setHeader(name: string, value: string | number | readonly string[]): void;
 };
 
-const ALLOWED = new Set(['ICON','IFNC','IMAT','IMOB','INDX','UTIL','IFIX','SMLL']);
+const ALLOWED = new Set(['IBOV','ICON','IFNC','IMAT','IMOB','INDX','UTIL','IFIX','SMLL']);
 export default async function handler(req: Req, res: Res): Promise<void> {
   const raw = req.query['symbol'];
   const symbol = typeof raw === 'string' ? raw.toUpperCase() : '';
