@@ -212,9 +212,8 @@ interface QuoteCache {
 let _cache: QuoteCache | null = null;
 
 // ─── brapi.dev fetch (Brazilian stocks/FIIs) ─────────────────────────────────
-// Free tier: max 3 tickers per request without a token; rate-limited per IP.
-// Sequential batches with a 350ms stagger avoid 401 rate-limit responses.
-// Optional: set VITE_BRAPI_TOKEN to unlock a 50-ticker batch + parallel fetch.
+// Public no-token access is limited to PETR4, MGLU3, VALE3 and ITUB4 (one per call).
+// Other symbols require a token. Keep requests sequential and conservatively batched.
 
 interface BrapiQuote {
   symbol: string;
