@@ -134,6 +134,28 @@ async function runLegacyHandler(
   }
 }
 
+async function proxyGoldPriceMetals(): Promise<Response> {
+  try {
+    const upstream = await fetch("https://api.goldprice.dev/v1/prices", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!upstream.ok) {
+      return Response.json({ error: "goldprice_upstream_unavailable", upstreamStatus: upstream.status }, { status: 502 });
+    }
+    const payload = await upstream.json() as { symbols?: unknown[]; delayed_minutes?: number };
+    return Response.json(payload, {
+      headers: {
+        "Cache-Control": "public, max-age=600, s-maxage=600",
+        "Access-Control-Allow-Origin": "*",
+        "X-NV-Quote-Source": "GoldPrice.dev",
+      },
+    });
+  } catch {
+    return Response.json({ error: "goldprice_upstream_unavailable" }, { status: 502 });
+  }
+}
+
 const BRAPI_PUBLIC_SYMBOLS = new Set(["PETR4", "MGLU3", "VALE3", "ITUB4"]);
 
 async function proxyBrapi(url: URL, env: Env): Promise<Response> {
@@ -353,6 +375,10 @@ async function proxyYahoo(url: URL, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const originalUrl = new URL(request.url);
+    if (originalUrl.pathname === "/api/goldprice-metals") {
+      if (request.method !== "GET") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: { Allow: "GET" } });
+      return proxyGoldPriceMetals();
+    }
     if (originalUrl.pathname === "/api/brapi-quote") {
       if (request.method !== "GET") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: { Allow: "GET" } });
       return proxyBrapi(originalUrl, env);
