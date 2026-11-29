@@ -388,7 +388,10 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
         };
       }
     }
-    // API unavailable for this ticker — return stub, no fabricated data
+    // If every provider fails, retain the last real quote but explicitly flag it stale.
+    const previous = cached?.quotes.find(quote => quote.symbol === def.symbol);
+    if (previous && previous.price !== null) return { ...previous, isLive: false };
+    // No prior quote exists — return an empty stub, never a fabricated number.
     return {
       symbol: def.symbol,
       name: def.name,
@@ -398,6 +401,7 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
       currency: def.currency,
       isLive: false,
       fetchedAt: null,
+      marketTimestamp: null,
     };
   });
 
@@ -465,5 +469,5 @@ export async function fetchGlobalEquityHighlights(): Promise<Array<EquityQuote &
     }
     return null;
   }));
-  return results.filter((quote): quote is NonNullable<typeof quote> => quote !== null);
+  return results.filter((quote): quote is NonNullable<typeof quote> => quote !== null && quote.isLive);
 }
