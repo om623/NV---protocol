@@ -445,8 +445,8 @@ export async function fetchGlobalEquityHighlights(): Promise<Array<EquityQuote &
       return {
         symbol: def.symbol, name: def.name, type: def.type,
         currency: yahoo.currency ?? def.currency, price: yahoo.price,
-        change: yahoo.changePercent, isLive: true, fetchedAt: Date.now(),
-        locale: group.locale, marketLabel: group.marketLabel,
+        change: yahoo.changePercent, isLive: !!yahoo.timestamp && Date.now() - yahoo.timestamp < 72 * 60 * 60 * 1000, fetchedAt: Date.now(),
+        marketTimestamp: yahoo.timestamp ?? null, locale: group.locale, marketLabel: group.marketLabel,
       };
     }
     if (def.source === 'brapi') {
@@ -457,7 +457,9 @@ export async function fetchGlobalEquityHighlights(): Promise<Array<EquityQuote &
           symbol: def.symbol, name: def.name, type: def.type,
           currency: quote.currency ?? def.currency, price: quote.regularMarketPrice,
           change: typeof quote.regularMarketChangePercent === 'number' ? quote.regularMarketChangePercent : null,
-          isLive: true, fetchedAt: Date.now(), locale: group.locale, marketLabel: group.marketLabel,
+          isLive: !!quote.regularMarketTime && Number.isFinite(Date.parse(String(quote.regularMarketTime))) && Date.now() - Date.parse(String(quote.regularMarketTime)) < 72 * 60 * 60 * 1000,
+          fetchedAt: Date.now(), marketTimestamp: Number.isFinite(Date.parse(String(quote.regularMarketTime ?? ''))) ? Date.parse(String(quote.regularMarketTime)) : null,
+          locale: group.locale, marketLabel: group.marketLabel,
         };
       }
     }
