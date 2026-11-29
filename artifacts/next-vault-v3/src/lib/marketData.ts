@@ -468,6 +468,10 @@ export async function refreshFromApis(): Promise<void> {
     for (const asset of CURRENT_ASSETS) {
       if (asset.category !== 'commodities') continue;
       const quote = commodityMap.get(asset.symbol);
+      if (!quote) {
+        if (asset.dataSource) asset.isLive = false;
+        continue;
+      }
       if (quote) {
         asset.price = quote.price;
         asset.change24h = quote.changePercent ?? 0;
@@ -493,6 +497,10 @@ export async function refreshFromApis(): Promise<void> {
     for (const asset of CURRENT_ASSETS) {
       if (asset.category !== 'indices') continue;
       const quote = indicesMap.get(asset.symbol);
+      if (!quote) {
+        if (asset.dataSource) asset.isLive = false;
+        continue;
+      }
       if (quote) {
         asset.price = quote.price;
         asset.change24h = quote.changePercent ?? 0;
