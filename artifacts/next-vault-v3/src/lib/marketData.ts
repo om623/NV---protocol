@@ -481,7 +481,7 @@ export async function refreshFromApis(): Promise<void> {
           asset.spark = [...asset.spark.slice(1), asset.price];
         }
         asset.trend = deriveTrend(asset.change24h);
-        asset.isLive = true;
+        asset.isLive = quote.isLive;
         asset.unit = quote.unit;
         asset.priceCurrency = quote.currency;
         asset.dataSource = quote.exchange ?? 'Yahoo Finance';
