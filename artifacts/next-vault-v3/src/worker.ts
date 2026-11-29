@@ -35,6 +35,7 @@ interface Env {
   FINNHUB_DISPLAY_LICENSE_CONFIRMED?: string;
   ALPHA_VANTAGE_API_KEY?: string;
   ALPHA_VANTAGE_DISPLAY_LICENSE_CONFIRMED?: string;
+  BRAPI_API_KEY?: string;
 }
 
 const postHandlers: Record<string, LegacyHandler> = {
@@ -131,6 +132,53 @@ async function runLegacyHandler(
       { status: 502 },
     );
   }
+}
+
+const BRAPI_PUBLIC_SYMBOLS = new Set(["PETR4", "MGLU3", "VALE3", "ITUB4"]);
+
+async function proxyBrapi(url: URL, env: Env): Promise<Response> {
+  if (url.searchParams.has("token") || url.searchParams.has("apikey")) {
+    return Response.json({ error: "credentials_must_not_be_sent_by_browser" }, { status: 400 });
+  }
+  const requested = (url.searchParams.get("symbols") ?? "")
+    .split(",")
+    .map(symbol => symbol.trim().toUpperCase().replace(/\\.SA$/i, ""))
+    .filter(Boolean);
+  const symbols = [...new Set(requested)].slice(0, 12);
+  if (!symbols.length || symbols.some(symbol => !/^[A-Z0-9]{1,12}$/.test(symbol))) {
+    return Response.json({ error: "invalid_symbols" }, { status: 400 });
+  }
+  const eligible = env.BRAPI_API_KEY
+    ? symbols
+    : symbols.filter(symbol => BRAPI_PUBLIC_SYMBOLS.has(symbol));
+  if (!eligible.length) {
+    return Response.json({ results: [], source: "brapi", note: "token_required_for_requested_symbols" });
+  }
+
+  const results: unknown[] = [];
+  for (let index = 0; index < eligible.length; index++) {
+    const symbol = eligible[index];
+    try {
+      const endpoint = new URL("https://brapi.dev/api/quote/" + encodeURIComponent(symbol));
+      endpoint.searchParams.set("range", "1d");
+      endpoint.searchParams.set("interval", "1d");
+      endpoint.searchParams.set("fundamental", "false");
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (env.BRAPI_API_KEY) headers.Authorization = "Bearer " + env.BRAPI_API_KEY;
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000) });
+      if (response.ok) {
+        const data = await response.json() as { results?: unknown[] };
+        if (Array.isArray(data.results)) results.push(...data.results);
+      }
+    } catch {
+      // Continue to the next allowed symbol; partial responses are useful.
+    }
+    if (index < eligible.length - 1) await new Promise(resolve => setTimeout(resolve, 350));
+  }
+  return Response.json(
+    { results, source: "brapi", requestedAt: new Date().toISOString() },
+    { headers: { "Cache-Control": "public, max-age=30, s-maxage=60", "Access-Control-Allow-Origin": "*" } },
+  );
 }
 
 const YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
@@ -305,6 +353,10 @@ async function proxyYahoo(url: URL, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const originalUrl = new URL(request.url);
+    if (originalUrl.pathname === "/api/brapi-quote") {
+      if (request.method !== "GET") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: { Allow: "GET" } });
+      return proxyBrapi(originalUrl, env);
+    }
     if (originalUrl.pathname.startsWith("/yf-proxy/") || originalUrl.pathname === "/api/yf-proxy") {
       return proxyYahoo(originalUrl, env);
     }
