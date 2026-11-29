@@ -29,6 +29,12 @@ type LegacyHandler = (req: LegacyRequest, res: LegacyResponse) => void | Promise
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   SEC_USER_AGENT?: string;
+  TWELVE_DATA_API_KEY?: string;
+  TWELVE_DATA_DISPLAY_LICENSE_CONFIRMED?: string;
+  FINNHUB_API_KEY?: string;
+  FINNHUB_DISPLAY_LICENSE_CONFIRMED?: string;
+  ALPHA_VANTAGE_API_KEY?: string;
+  ALPHA_VANTAGE_DISPLAY_LICENSE_CONFIRMED?: string;
 }
 
 const postHandlers: Record<string, LegacyHandler> = {
@@ -131,7 +137,126 @@ const YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance
 const YAHOO_PATHS = ["/v8/finance/chart/", "/v7/finance/quote", "/v10/finance/"];
 const YAHOO_QUERY = new Set(["interval", "range", "period1", "period2", "events", "includePrePost", "useYfid", "corsDomain", "crumb"]);
 
-async function proxyYahoo(url: URL): Promise<Response> {
+type NormalizedQuote = {
+  price: number;
+  previousClose: number | null;
+  currency?: string;
+  timestamp?: number;
+  source: string;
+  delayed: boolean;
+};
+
+function quoteChartResponse(symbol: string, quote: NormalizedQuote): Response {
+  const meta = {
+    symbol,
+    regularMarketPrice: quote.price,
+    previousClose: quote.previousClose ?? undefined,
+    chartPreviousClose: quote.previousClose ?? undefined,
+    currency: quote.currency,
+    exchangeName: quote.source,
+    regularMarketTime: quote.timestamp,
+  };
+  return Response.json(
+    { chart: { result: [{ meta, indicators: { quote: [{ close: [] }] }], error: null } },
+    headers: {
+      "Cache-Control": quote.delayed
+        ? "public, max-age=300, s-maxage=300"
+        : "public, max-age=30, s-maxage=60",
+      "Access-Control-Allow-Origin": "*",
+      "X-NV-Quote-Source": quote.source,
+      "X-NV-Quote-Status": quote.delayed ? "delayed" : "provider",
+    },
+  );
+}
+
+async function fetchTwelveDataQuote(symbol: string, env: Env): Promise<NormalizedQuote | null> {
+  if (!env.TWELVE_DATA_API_KEY || env.TWELVE_DATA_DISPLAY_LICENSE_CONFIRMED !== "true") return null;
+  try {
+    const endpoint = new URL("https://api.twelvedata.com/quote");
+    endpoint.searchParams.set("symbol", symbol);
+    endpoint.searchParams.set("apikey", env.TWELVE_DATA_API_KEY);
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) return null;
+    const data = await response.json() as Record<string, unknown>;
+    const price = Number(data.close);
+    const previous = Number(data.previous_close);
+    const timestamp = Number(data.timestamp);
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return {
+      price,
+      previousClose: Number.isFinite(previous) && previous > 0 ? previous : null,
+      currency: typeof data.currency === "string" ? data.currency : undefined,
+      timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined,
+      source: "Twelve Data",
+      delayed: true,
+    };
+  } catch { return null; }
+}
+
+async function fetchFinnhubQuote(symbol: string, env: Env): Promise<NormalizedQuote | null> {
+  if (!env.FINNHUB_API_KEY || env.FINNHUB_DISPLAY_LICENSE_CONFIRMED !== "true") return null;
+  try {
+    const endpoint = new URL("https://finnhub.io/api/v1/quote");
+    endpoint.searchParams.set("symbol", symbol);
+    endpoint.searchParams.set("token", env.FINNHUB_API_KEY);
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) return null;
+    const data = await response.json() as Record<string, unknown>;
+    const price = Number(data.c);
+    const previous = Number(data.pc);
+    const timestamp = Number(data.t);
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return {
+      price,
+      previousClose: Number.isFinite(previous) && previous > 0 ? previous : null,
+      timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined,
+      source: "Finnhub",
+      delayed: false,
+    };
+  } catch { return null; }
+}
+
+async function fetchAlphaVantageQuote(symbol: string, env: Env): Promise<NormalizedQuote | null> {
+  if (!env.ALPHA_VANTAGE_API_KEY || env.ALPHA_VANTAGE_DISPLAY_LICENSE_CONFIRMED !== "true") return null;
+  try {
+    const endpoint = new URL("https://www.alphavantage.co/query");
+    endpoint.searchParams.set("function", "GLOBAL_QUOTE");
+    endpoint.searchParams.set("symbol", symbol);
+    endpoint.searchParams.set("apikey", env.ALPHA_VANTAGE_API_KEY);
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) return null;
+    const data = await response.json() as { "Global Quote"?: Record<string, string>; Note?: string; Information?: string };
+    const quote = data["Global Quote"];
+    const price = Number(quote?.["05. price"]);
+    const previous = Number(quote?.["08. previous close"]);
+    const date = quote?.["07. latest trading day"];
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return {
+      price,
+      previousClose: Number.isFinite(previous) && previous > 0 ? previous : null,
+      timestamp: date ? Date.parse(date + "T21:00:00Z") / 1000 : undefined,
+      source: "Alpha Vantage · daily quote",
+      delayed: true,
+    };
+  } catch { return null; }
+}
+
+async function fetchLicensedProviderFallback(symbol: string, env: Env): Promise<Response | null> {
+  // These providers are disabled unless a server-side key AND explicit public-display
+  // licensing confirmation are configured. A free personal-use key is not sufficient.
+  const providers = [
+    () => fetchTwelveDataQuote(symbol, env),
+    () => fetchFinnhubQuote(symbol, env),
+    () => fetchAlphaVantageQuote(symbol, env),
+  ];
+  for (const provider of providers) {
+    const quote = await provider();
+    if (quote) return quoteChartResponse(symbol, quote);
+  }
+  return null;
+}
+
+async function proxyYahoo(url: URL, env: Env): Promise<Response> {
   const legacyPath = url.pathname.match(/^\/yf-proxy(\/.*)$/)?.[1];
   const rawPath = legacyPath ?? url.searchParams.get("path") ?? "";
   const safePath = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
@@ -169,14 +294,19 @@ async function proxyYahoo(url: URL): Promise<Response> {
       lastStatus = 502;
     }
   }
-  return Response.json({ error: "yahoo_upstream_unavailable", upstreamStatus: lastStatus }, { status: 502 });
+  const chartSymbol = safePath.match(/^\\/v8\\/finance\\/chart\\/([^/]+)$/)?.[1];
+  if (chartSymbol) {
+    const fallback = await fetchLicensedProviderFallback(decodeURIComponent(chartSymbol), env);
+    if (fallback) return fallback;
+  }
+  return Response.json({ error: "market_data_upstream_unavailable", upstreamStatus: lastStatus }, { status: 502 });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const originalUrl = new URL(request.url);
     if (originalUrl.pathname.startsWith("/yf-proxy/") || originalUrl.pathname === "/api/yf-proxy") {
-      return proxyYahoo(originalUrl);
+      return proxyYahoo(originalUrl, env);
     }
 
     const apiUrl = rewriteLegacyPaths(originalUrl);
