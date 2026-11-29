@@ -1,6 +1,7 @@
 import type { Locale } from './types';
 import { buildRadarDicts } from './radar';
 import { buildProfileDicts } from './profile';
+import { protocolModuleDicts } from './protocolModules';
 
 type Dict = Record<string, string>;
 
@@ -3207,6 +3208,17 @@ Object.assign(ja, profileDicts.ja);
 Object.assign(ko, profileDicts.ko);
 Object.assign(hi, profileDicts.hi);
 Object.assign(ar, profileDicts.ar);
+
+const protocolDicts = protocolModuleDicts;
+Object.assign(ptBR, protocolDicts['pt-BR']);
+Object.assign(en, protocolDicts.en);
+Object.assign(es, protocolDicts.es);
+Object.assign(fr, protocolDicts.fr);
+Object.assign(zh, protocolDicts.zh);
+Object.assign(ja, protocolDicts.ja);
+Object.assign(ko, protocolDicts.ko);
+Object.assign(hi, protocolDicts.hi);
+Object.assign(ar, protocolDicts.ar);
 
 const DICTS: Record<Locale, Dict> = {
   'pt-BR': ptBR,
