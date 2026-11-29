@@ -238,7 +238,7 @@ interface BrapiResponse {
  */
 async function fetchBrapi(apiSymbols: string[]): Promise<Map<string, BrapiQuote>> {
   const map = new Map<string, BrapiQuote>();
-  const symbols = [...new Set(apiSymbols.map(symbol => symbol.replace(/\\.SA$/i, "")))];
+  const symbols = [...new Set(apiSymbols.map(symbol => symbol.replace(/\.SA$/i, "")))];
   if (symbols.length === 0) return map;
   try {
     const response = await fetch(`/api/brapi-quote?symbols=${encodeURIComponent(symbols.join(","))}`, {
@@ -249,7 +249,7 @@ async function fetchBrapi(apiSymbols: string[]): Promise<Map<string, BrapiQuote>
     const payload = await response.json() as BrapiResponse;
     for (const item of payload.results ?? []) {
       const quote = item.data ?? item;
-      const symbol = (item.symbol ?? item.requestedSymbol ?? quote.symbol ?? "").replace(/\\.SA$/i, "").toUpperCase();
+      const symbol = (item.symbol ?? item.requestedSymbol ?? quote.symbol ?? "").replace(/\.SA$/i, "").toUpperCase();
       if (symbol && typeof quote.regularMarketPrice === "number" && Number.isFinite(quote.regularMarketPrice)) {
         map.set(symbol, { ...quote, symbol });
       }
