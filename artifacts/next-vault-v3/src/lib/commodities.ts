@@ -111,7 +111,7 @@ async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
         prevClose: null,
         exchange: `GoldPrice.dev · spot · ${payload.delayed_minutes ?? 15}m delay`,
         dataTimestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
-        isLive: !row.is_stale && Number.isFinite(timestamp) && Date.now() - timestamp < 2 * 60 * 60 * 1000,
+        isLive: !row.is_stale,
         delayedMinutes: payload.delayed_minutes ?? 15,
         spark: [],
       });
@@ -223,12 +223,15 @@ export async function fetchCommodityPrices(
     });
 
   await Promise.allSettled(tasks);
-  const missingMetals = symbols.filter(symbol => symbol in GOLDPRICE_SYMBOLS && !map.has(symbol));
+  const missingMetals = symbols.filter(symbol => symbol in GOLDPRICE_SYMBOLS && !map.get(symbol)?.isLive);
   if (missingMetals.length > 0) {
     const fallback = await fetchGoldPriceMetals();
     for (const symbol of missingMetals) {
       const quote = fallback.get(symbol);
-      if (quote) map.set(symbol, quote);
+      const current = map.get(symbol);
+      if (quote && (!current || !current.isLive || (quote.isLive && quote.dataTimestamp > current.dataTimestamp))) {
+        map.set(symbol, quote);
+      }
     }
   }
   return map;
