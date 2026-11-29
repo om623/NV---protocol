@@ -31,6 +31,8 @@ export interface EquityQuote {
   isLive: boolean;
   /** Unix ms of last successful fetch */
   fetchedAt: number | null;
+  /** Timestamp supplied by the market-data provider, in milliseconds. */
+  marketTimestamp?: number | null;
 }
 
 /** A locale-tagged group of tickers that appear in the tape */
@@ -222,6 +224,7 @@ interface BrapiQuote {
   regularMarketPrice?: number;
   regularMarketChangePercent?: number;
   currency?: string;
+  regularMarketTime?: string | number;
 }
 
 interface BrapiResponse {
@@ -271,6 +274,7 @@ interface YfChartMeta {
   chartPreviousClose?: number;
   currency?: string;
   exchangeName?: string;
+  regularMarketTime?: number;
 }
 interface YfChartResponse {
   chart?: { result?: Array<{ meta: YfChartMeta }> | null; error?: unknown };
@@ -278,7 +282,7 @@ interface YfChartResponse {
 
 async function fetchYahooSingle(
   apiSymbol: string,
-): Promise<{ price: number; changePercent: number; currency?: string } | null> {
+): Promise<{ price: number; changePercent: number; currency?: string; timestamp?: number } | null> {
   try {
     const url = `/yf-proxy/v8/finance/chart/${encodeURIComponent(apiSymbol)}?interval=1d&range=2d`;
     const ctrl = new AbortController();
@@ -297,7 +301,8 @@ async function fetchYahooSingle(
       typeof prev === 'number' && prev > 0
         ? +((price - prev) / prev * 100).toFixed(2)
         : 0;
-    return { price, changePercent, currency: meta.currency };
+    const timestamp = typeof meta.regularMarketTime === 'number' ? meta.regularMarketTime * 1000 : undefined;
+    return { price, changePercent, currency: meta.currency, timestamp };
   } catch {
     return null;
   }
@@ -305,8 +310,8 @@ async function fetchYahooSingle(
 
 async function fetchYahooViaProxy(
   apiSymbols: string[],
-): Promise<Map<string, { price: number; changePercent: number; currency?: string }>> {
-  const map = new Map<string, { price: number; changePercent: number; currency?: string }>();
+): Promise<Map<string, { price: number; changePercent: number; currency?: string; timestamp?: number }>> {
+  const map = new Map<string, { price: number; changePercent: number; currency?: string; timestamp?: number }>();
   if (apiSymbols.length === 0) return map;
 
   // Fetch all symbols in parallel — Yahoo v8/chart allows one symbol per request.
@@ -361,8 +366,9 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
         price: yahooQuote.price,
         change: yahooQuote.changePercent,
         currency: yahooQuote.currency ?? def.currency,
-        isLive: true,
+        isLive: !!yahooQuote.timestamp && now - yahooQuote.timestamp < 72 * 60 * 60 * 1000,
         fetchedAt: now,
+        marketTimestamp: yahooQuote.timestamp ?? null,
       };
     }
     // Brapi is an independent B3 fallback, not a replacement for Yahoo.
@@ -376,8 +382,9 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
           price: q.regularMarketPrice,
           change: typeof q.regularMarketChangePercent === 'number' ? q.regularMarketChangePercent : null,
           currency: q.currency ?? def.currency,
-          isLive: true,
+          isLive: !!q.regularMarketTime && Number.isFinite(Date.parse(String(q.regularMarketTime))) && now - Date.parse(String(q.regularMarketTime)) < 72 * 60 * 60 * 1000,
           fetchedAt: now,
+          marketTimestamp: Number.isFinite(Date.parse(String(q.regularMarketTime ?? ''))) ? Date.parse(String(q.regularMarketTime)) : null,
         };
       }
     }
