@@ -369,7 +369,9 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
     ?? LOCALE_TICKERS.find(l => l.locale === 'en')!;
 
   const brapiDefs = list.tickers.filter(t => t.source === 'brapi');
-  const yahooDefs = list.tickers.filter(t => t.source === 'yahoo');
+  // Query Yahoo for every ticker, including Brazilian listings, so Brapi can
+  // act as an independent fallback rather than a mutually exclusive route.
+  const yahooDefs = list.tickers;
 
   const [brapiMap, yahooMap] = await Promise.all([
     fetchBrapi(brapiDefs.map(t => t.apiSymbol)),
@@ -392,20 +394,21 @@ export async function fetchEquityQuotes(locale: string): Promise<EquityQuote[]> 
           fetchedAt: now,
         };
       }
-    } else {
-      const q = yahooMap.get(def.apiSymbol);
-      if (q) {
-        return {
-          symbol: def.symbol,
-          name: def.name,
-          type: def.type,
-          price: q.price,
-          change: q.changePercent,
-          currency: q.currency ?? def.currency,
-          isLive: true,
-          fetchedAt: now,
-        };
-      }
+    }
+    // Yahoo remains the primary route for Yahoo listings and the fallback
+    // route for B3 assets when Brapi is rate-limited or has no quote.
+    const yahooQuote = yahooMap.get(def.apiSymbol);
+    if (yahooQuote) {
+      return {
+        symbol: def.symbol,
+        name: def.name,
+        type: def.type,
+        price: yahooQuote.price,
+        change: yahooQuote.changePercent,
+        currency: yahooQuote.currency ?? def.currency,
+        isLive: true,
+        fetchedAt: now,
+      };
     }
     // API unavailable for this ticker — return stub, no fabricated data
     return {
