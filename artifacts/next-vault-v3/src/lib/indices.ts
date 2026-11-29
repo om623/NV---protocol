@@ -154,7 +154,7 @@ async function fetchB3OfficialIndex(def: IndexDef): Promise<IndexQuote | null> {
  * Dados B3 republishes B3 official daily closing statistics as a small public JSON sample.
  * This is a daily close feed, not an intraday quote; the UI must retain its source/date.
  */
-const B3_DAILY_SYMBOLS = new Set(['ICON','IFNC','IMAT','IMOB','INDX','UTIL','IFIX','SMLL']);
+const B3_DAILY_SYMBOLS = new Set(['IBOV','ICON','IFNC','IMAT','IMOB','INDX','UTIL','IFIX','SMLL']);
 async function fetchDadosB3Index(def: IndexDef): Promise<IndexQuote | null> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
