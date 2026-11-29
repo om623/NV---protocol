@@ -528,7 +528,9 @@ export function MarketGrid() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1 min-w-0">
                           {coin.dataSource
-                            ? <span className="text-[8px] font-mono text-muted-foreground/35 truncate" translate="no">{coin.dataSource}</span>
+                            ? coin.dataSource.startsWith('GoldPrice.dev')
+                              ? <a href="https://goldprice.dev" target="_blank" rel="noopener noreferrer" className="text-[8px] font-mono text-muted-foreground/50 hover:text-primary underline underline-offset-2 truncate" translate="no">{coin.dataSource}</a>
+                              : <span className="text-[8px] font-mono text-muted-foreground/35 truncate" translate="no">{coin.dataSource}</span>
                             : coin.category === 'stablecoins'
                               ? <span className="text-[8px] font-mono text-amber-400/70">Live feed unavailable</span>
                               : <span className="text-[9px] font-mono text-muted-foreground/50" translate="no">Vol {formatVolume(coin.volume24h)}</span>
