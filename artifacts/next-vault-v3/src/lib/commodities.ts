@@ -1,6 +1,6 @@
-// ─── Commodities — real data via Vite dev proxy → Yahoo Finance ──────────────
-// Uses the /yf-proxy path configured in vite.config.ts which rewrites to
-// https://query1.finance.yahoo.com — no API key, no CORS restriction.
+// ─── Commodities — real data via Cloudflare Worker /yf-proxy ────────────────
+// Vite's dev proxy handles the same path locally; production routes through
+// the Cloudflare Worker, which tries Yahoo query1/query2 with bounded paths.
 // Falls back to Coinbase for precious metals (XAU, XAG, XPT, XPD) since
 // Coinbase supports CORS natively.
 
