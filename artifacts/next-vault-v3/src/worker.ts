@@ -227,7 +227,7 @@ function quoteChartResponse(symbol: string, quote: NormalizedQuote): Response {
     regularMarketTime: quote.timestamp,
   };
   return Response.json(
-    { chart: { result: [{ meta, indicators: { quote: [{ close: [] }] }], error: null } },
+    { chart: { result: [{ meta, indicators: { quote: [{ close: [] }] } }], error: null } },
     headers: {
       "Cache-Control": quote.delayed
         ? "public, max-age=300, s-maxage=300"
