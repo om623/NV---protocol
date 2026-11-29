@@ -294,7 +294,7 @@ async function proxyYahoo(url: URL, env: Env): Promise<Response> {
       lastStatus = 502;
     }
   }
-  const chartSymbol = safePath.match(/^\\/v8\\/finance\\/chart\\/([^/]+)$/)?.[1];
+  const chartSymbol = safePath.match(/^\/v8\/finance\/chart\/([^/]+)$/)?.[1];
   if (chartSymbol) {
     const fallback = await fetchLicensedProviderFallback(decodeURIComponent(chartSymbol), env);
     if (fallback) return fallback;
