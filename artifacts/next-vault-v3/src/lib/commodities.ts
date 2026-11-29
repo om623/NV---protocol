@@ -1,8 +1,7 @@
 // ─── Commodities — real data via Cloudflare Worker /yf-proxy ────────────────
 // Vite's dev proxy handles the same path locally; production routes through
 // the Cloudflare Worker, which tries Yahoo query1/query2 with bounded paths.
-// Falls back to Coinbase for precious metals (XAU, XAG, XPT, XPD) since
-// Coinbase supports CORS natively.
+// GoldPrice.dev supplies an independent, clearly attributed spot fallback for metals.
 
 export interface CommodityQuote {
   /** NV-internal symbol (e.g. "XAU", "WTI") */
@@ -31,7 +30,7 @@ export interface CommodityQuote {
 // ─── Yahoo Finance symbol mapping ─────────────────────────────────────────────
 // NV symbol → { yahooSymbol, unit }
 const YF_MAP: Record<string, { yfSym: string; unit: string; currency: string }> = {
-  // Metals via YF futures (also have Coinbase fallback)
+  // Metals via Yahoo futures, with GoldPrice.dev spot fallback.
   XAU:   { yfSym: 'GC=F',      unit: 'USD/troy oz',   currency: 'USD' },
   XAG:   { yfSym: 'SI=F',      unit: 'USD/troy oz',   currency: 'USD' },
   XPT:   { yfSym: 'PL=F',      unit: 'USD/troy oz',   currency: 'USD' },
@@ -79,9 +78,11 @@ let goldPriceCache: { quotes: Map<string, CommodityQuote>; fetchedAt: number } |
 const GOLDPRICE_CACHE_MS = 10 * 60 * 1000;
 
 function getStaleGoldPriceCache(): Map<string, CommodityQuote> {
-  return new Map([...(goldPriceCache?.quotes ?? new Map())].map(([symbol, quote]) => [
-    symbol, { ...quote, isLive: false },
-  ]));
+  const stale = new Map<string, CommodityQuote>();
+  for (const [symbol, quote] of goldPriceCache?.quotes ?? []) {
+    stale.set(symbol, { ...quote, isLive: false });
+  }
+  return stale;
 }
 
 async function fetchGoldPriceMetals(): Promise<Map<string, CommodityQuote>> {
